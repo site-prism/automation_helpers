@@ -31,6 +31,8 @@ describe Selenium::WebDriver::Logs do
     end
 
     describe '#write_log_to_file' do
+      before { logs.get(type) }
+
       after do
         AutomationHelpers.chrome_log_path = nil
         file.close!
@@ -60,9 +62,8 @@ describe Selenium::WebDriver::Logs do
         expect(file.read).to eq("Existing line\n#{log_entry}")
       end
 
-      it 'writes every log message to a filepath, one per line' do
-        allow(bridge).to receive(:log).with(type).and_return([log_entry, log_entry])
-
+      it 'writes every accumulated log message to a filepath, one per line' do
+        logs.get(type)
         logs.write_log_to_file(type, file.path)
 
         expect(file.read).to eq("#{log_entry}\n#{log_entry}")
@@ -84,7 +85,6 @@ describe Selenium::WebDriver::Logs do
       end
 
       it 'retains the logs when writing fails, so they can be written later' do
-        allow(bridge).to receive(:log).with(type).and_return([log_entry], [])
         attempt_write(type, '/nonexistent_dir/log.txt')
         logs.write_log_to_file(type, file.path)
 
@@ -117,6 +117,8 @@ describe Selenium::WebDriver::Logs do
     end
 
     describe '#write_log_to_file' do
+      before { logs.get(type) }
+
       after do
         AutomationHelpers.chrome_log_path = nil
         file.close!
@@ -146,9 +148,8 @@ describe Selenium::WebDriver::Logs do
         expect(file.read).to eq("Existing line\n#{log_entry}")
       end
 
-      it 'writes every log message to a filepath, one per line' do
-        allow(bridge).to receive(:log).with(type).and_return([log_entry, log_entry])
-
+      it 'writes every accumulated log message to a filepath, one per line' do
+        logs.get(type)
         logs.write_log_to_file(type, file.path)
 
         expect(file.read).to eq("#{log_entry}\n#{log_entry}")
@@ -195,10 +196,16 @@ describe Selenium::WebDriver::Logs do
       expect(logs.send(:cached_logs)[type]).to eq(batches.flatten)
     end
 
-    it 'writes both the previously fetched and the outstanding logs' do
+    it 'returns only the new logs from each #get call' do
       allow(bridge).to receive(:log).with(type).and_return(*batches)
 
-      logs.get(type)
+      expect(Array.new(2) { logs.get(type) }).to eq(batches)
+    end
+
+    it 'writes all of the accumulated logs' do
+      allow(bridge).to receive(:log).with(type).and_return(*batches)
+
+      2.times { logs.get(type) }
       logs.write_log_to_file(type, file.path)
 
       expect(File.read(file.path)).to eq("First\nSecond")
@@ -207,13 +214,21 @@ describe Selenium::WebDriver::Logs do
     it 'does not write the same logs twice' do
       allow(bridge).to receive(:log).with(type).and_return(*batches)
 
+      logs.get(type)
       2.times { logs.write_log_to_file(type, file.path) }
 
-      expect(File.read(file.path)).to eq("First\nSecond")
+      expect(File.read(file.path)).to eq('First')
+    end
+
+    it 'does not fetch outstanding logs' do
+      expect(bridge).not_to receive(:log)
+
+      logs.write_log_to_file(type, file.path)
     end
 
     it 'writes nothing when there are no logs' do
       allow(bridge).to receive(:log).with(type).and_return([])
+      logs.get(type)
 
       expect(logs.write_log_to_file(type, file.path)).to eq(0)
     end

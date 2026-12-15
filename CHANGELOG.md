@@ -2,15 +2,16 @@
 #### _Unreleased_
 
 **Breaking Changes**
+* `Selenium::WebDriver::Logs#write_log_to_file` no longer fetches logs itself, so it only writes what has already been captured by `Selenium::WebDriver::Logs#get`. Calling it without a prior `#get` now writes nothing (Returns 0). Call `#get(type)` first, or use `#write_all_logs_to_file` which fetches for you
 
 **Removals**
 
 **New**
-* Added `Selenium::WebDriver::Logs#write_all_logs_to_file` to write the Browser and Driver logs (Or the `types:` requested) in a single call. Each type is written to its own file, derived from the base path (e.g. `chrome.log` -> `chrome_browser.log` and `chrome_driver.log`), so they are never mixed
+* Added `Selenium::WebDriver::Logs#write_all_logs_to_file` to write the Browser and Driver logs (Or the `types:` requested) in a single call (Fetching then writing each). Each type is written to its own file, derived from the base path (e.g. `chrome.log` -> `chrome_browser.log` and `chrome_driver.log`), so they are never mixed
 
 **Changes**
-* `Selenium::WebDriver::Logs#get` now accumulates logs across calls, rather than overwriting the previously stored logs
-* `Selenium::WebDriver::Logs#write_log_to_file` now always fetches outstanding logs, writes everything accumulated, then clears it (Logs are never written twice). Nothing is written when there are no logs
+* `Selenium::WebDriver::Logs#get` now accumulates logs across calls, rather than overwriting the previously stored logs. It still returns only the new entries from that fetch
+* `Selenium::WebDriver::Logs#write_log_to_file` now writes everything accumulated by `#get`, then clears it (Logs are never written twice, and are retained if writing fails). Nothing is written when there are no logs
 * `Selenium::WebDriver::Logs#write_log_to_file` now derives its default file from `AutomationHelpers.chrome_log_path` including the log type (e.g. `chrome.log` -> `chrome_browser.log`), so different log types are never mixed in one file
 * `Selenium::WebDriver::Logs#write_log_to_file` now appends to a file that already has content (On a new line), rather than overwriting it
 

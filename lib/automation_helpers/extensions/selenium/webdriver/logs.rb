@@ -8,23 +8,26 @@ module Selenium
     class Logs
       # @return [Array]
       #
-      # Identical to the regular log fetch from Selenium, but accumulates the logs per type (Stored in a Hash) to be writable later.
-      # Selenium only returns entries logged since the previous fetch, so each call adds to what is already stored
+      # Identical to the regular log fetch from Selenium (Returns only the entries logged since the previous fetch),
+      # but also accumulates them per type (Stored in a Hash) to be writable later. Each call adds to what is already
+      # stored, so earlier fetches are never lost and entries are never duplicated
       def get(type)
-        (cached_logs[type] ||= []).concat(@bridge.log(type))
+        new_logs = @bridge.log(type)
+        (cached_logs[type] ||= []).concat(new_logs)
+        new_logs
       end
 
       # @return [Integer]
       #
-      # Fetch any outstanding logs, then write everything accumulated for this type to a filepath (If provided),
-      # or the default file path (Derived from the configured AutomationHelpers.chrome_log_path, with the type
-      # added to the filename e.g. chrome.log -> chrome_browser.log). If the file already has content, the logs
-      # are appended on a new line rather than overwriting it. Written logs are cleared, so are never written twice.
-      # If writing fails, the logs are retained so that nothing is lost. A file passed in explicitly is used as-is
-      # (No type is added to its name). Returns the number of bytes written as per the regular Ruby Filesystem method
+      # Write everything accumulated for this type (See #get) to a filepath (If provided), or the default file path
+      # (Derived from the configured AutomationHelpers.chrome_log_path, with the type added to the filename e.g.
+      # chrome.log -> chrome_browser.log). This does not fetch any logs itself, so call #get first to capture them.
+      # If the file already has content, the logs are appended on a new line rather than overwriting it. Written logs
+      # are cleared, so are never written twice. If writing fails, the logs are retained so that nothing is lost.
+      # A file passed in explicitly is used as-is (No type is added to its name). Returns the number of bytes written
+      # as per the regular Ruby Filesystem method (0 if there is nothing to write)
       def write_log_to_file(type, file = log_path_for(type))
-        get(type)
-        content = cached_logs[type].join("\n")
+        content = cached_logs.fetch(type, []).join("\n")
         return 0 if content.empty?
 
         bytes = write_content(content, file)
@@ -34,11 +37,14 @@ module Selenium
 
       # @return [Hash]
       #
-      # Writes the logs for each type (Browser and Driver by default) to its own file, derived from the base path
+      # Fetches then writes the logs for each type (Browser and Driver by default) to its own file, derived from the base path
       # (Defaults to AutomationHelpers.chrome_log_path) so that types are never mixed in a file. Returns the result
       # of #write_log_to_file for each type
       def write_all_logs_to_file(base_path = default_file_path, types: %i[browser driver])
-        types.to_h { |type| [type, write_log_to_file(type, log_path_for(type, base_path))] }
+        types.to_h do |type|
+          get(type)
+          [type, write_log_to_file(type, log_path_for(type, base_path))]
+        end
       end
 
       private
