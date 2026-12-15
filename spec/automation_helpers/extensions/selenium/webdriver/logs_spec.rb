@@ -17,6 +17,16 @@ describe Selenium::WebDriver::Logs do
     nil
   end
 
+  # Opens files as normal, but every write puts a few bytes in the file and then fails (e.g. a disk filling up)
+  def fail_after_partial_write
+    allow(File).to receive(:open).and_wrap_original do |original, *args, &block|
+      original.call(*args) do |handle|
+        allow(handle).to(receive(:write)) { |content| handle.syswrite(content[0, 3]) && raise(Errno::ENOSPC) }
+        block.call(handle)
+      end
+    end
+  end
+
   before do
     allow(bridge).to receive(:log).with(type).and_return([log_entry])
   end
@@ -75,7 +85,25 @@ describe Selenium::WebDriver::Logs do
 
         logs.write_log_to_file(type, io)
 
-        expect(io.string).to eq(log_entry.to_s)
+        expect(io.string).to eq("#{log_entry}\n")
+      end
+
+      it 'separates repeated writes to an IO onto new lines' do
+        io = StringIO.new
+        logs.write_log_to_file(type, io)
+        logs.get(type)
+        logs.write_log_to_file(type, io)
+
+        expect(io.string).to eq("#{log_entry}\n#{log_entry}\n")
+      end
+
+      it 'removes any partial write when writing to a path fails, so a retry does not duplicate it' do
+        File.write(file.path, 'Existing line')
+        fail_after_partial_write
+
+        attempt_write(type, file.path)
+
+        expect(File.read(file.path)).to eq('Existing line')
       end
 
       it 'writes every accumulated log message to a filepath, one per line' do
@@ -90,14 +118,14 @@ describe Selenium::WebDriver::Logs do
           logs.write_log_to_file(type, $stdout)
         end
 
-        expect(console_output).to eq(log_entry.to_s)
+        expect(console_output).to eq("#{log_entry}\n")
       end
 
       it 'returns the number of bytes written to $stdout' do
         bytes = nil
         capture_stdout { bytes = logs.write_log_to_file(type, $stdout) }
 
-        expect(bytes).to eq(log_entry.to_s.bytesize)
+        expect(bytes).to eq("#{log_entry}\n".bytesize)
       end
 
       it 'retains the logs when writing fails, so they can be written later' do
@@ -176,7 +204,7 @@ describe Selenium::WebDriver::Logs do
           logs.write_log_to_file(type, $stdout)
         end
 
-        expect(console_output).to eq(log_entry.to_s)
+        expect(console_output).to eq("#{log_entry}\n")
       end
 
       it 'uses a filepath derived from chrome_log_path, including the log type' do

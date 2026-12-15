@@ -26,10 +26,12 @@ module Selenium
       # chrome.log -> chrome_browser.log). This does not fetch any logs itself, so call #get first to capture them.
       # If the file already has content, the logs are appended on a new line rather than overwriting it. Written logs
       # are cleared, so are never written twice. If writing fails, the logs are retained so that nothing is lost
-      # (Note that if a write fails part way through, e.g. the disk fills up, the part that was written may be
-      # written again by a later retry). A file passed in explicitly is used as-is (No type is added to its name), and
-      # can be a filepath or any IO (e.g. $stdout). Returns the number of bytes written as per the regular Ruby
-      # Filesystem method (0 if there is nothing to write)
+      # (When writing to a path, anything partially written is removed again, so a retry never duplicates it). A file
+      # passed in explicitly is used as-is (No type is added to its name), and can be a filepath or any IO (e.g.
+      # $stdout). A File or Tempfile object is treated as a path (It is opened separately in append mode, not written
+      # to through its own handle, so flush any buffered writes of your own first). Every write to an IO ends in a
+      # newline, so repeated writes are always on separate lines. Returns the number of bytes written as per the
+      # regular Ruby Filesystem method (0 if there is nothing to write)
       def write_log_to_file(type, file = log_path_for(type))
         write_cached_logs(type, file)
       end
@@ -70,22 +72,42 @@ module Selenium
         content = cached_logs.fetch(type.to_sym, []).join("\n")
         return 0 if content.empty?
 
-        bytes = write_content(labelled ? "[#{type}]\n#{content}\n" : content, file)
+        bytes = write_content(labelled ? "[#{type}]\n#{content}" : content, file)
         cached_logs.delete(type.to_sym)
         bytes
       end
 
       def write_content(content, file)
-        return file.write(content) if io?(file)
+        return file.write("#{content}\n") if io?(file)
 
-        content = "\n#{content}" if needs_newline?(file)
-        File.write(file, content, mode: 'a')
+        append_to_path(content, file)
+      end
+
+      # Appends on a new line if the file already has content not ending in a newline. Uses a single handle, so the
+      # check and the write cannot be separated by another writer, and removes any partial write if it fails
+      def append_to_path(content, path)
+        File.open(path, 'a+') do |handle|
+          size = handle.size
+          content = "\n#{content}" if needs_newline?(handle, size)
+          write_or_rollback(handle, content, size)
+        end
+      end
+
+      def write_or_rollback(handle, content, size)
+        bytes = handle.write(content)
+        handle.flush
+        bytes
+      rescue StandardError
+        handle.truncate(size)
+        raise
       end
 
       # True when the file has content that does not already end in a newline
-      def needs_newline?(file)
-        size = File.size?(file)
-        size && File.binread(file, 1, size - 1) != "\n"
+      def needs_newline?(handle, size)
+        return false if size.zero?
+
+        handle.seek(size - 1)
+        handle.read(1) != "\n"
       end
 
       # Any IO-like target (e.g. $stdout, StringIO), as opposed to something that is a path (String, Pathname, File)
