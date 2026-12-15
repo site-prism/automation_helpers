@@ -8,7 +8,7 @@ module Selenium
     class Logs
       # @return [Array]
       #
-      # Identical to the regular log fetch from Selenium, but accumulates the logs inside a Hash to be writable later.
+      # Identical to the regular log fetch from Selenium, but accumulates the logs per type (Stored in a Hash) to be writable later.
       # Selenium only returns entries logged since the previous fetch, so each call adds to what is already stored
       def get(type)
         (cached_logs[type] ||= []).concat(@bridge.log(type))
@@ -20,15 +20,16 @@ module Selenium
       # or the default file path (Derived from the configured AutomationHelpers.chrome_log_path, with the type
       # added to the filename e.g. chrome.log -> chrome_browser.log). If the file already has content, the logs
       # are appended on a new line rather than overwriting it. Written logs are cleared, so are never written twice.
-      # Returns the number of bytes written as per the regular Ruby Filesystem method
+      # If writing fails, the logs are retained so that nothing is lost. A file passed in explicitly is used as-is
+      # (No type is added to its name). Returns the number of bytes written as per the regular Ruby Filesystem method
       def write_log_to_file(type, file = log_path_for(type))
         get(type)
-        content = cached_logs.delete(type).join("\n")
+        content = cached_logs[type].join("\n")
         return 0 if content.empty?
-        return file << content if file == $stdout
 
-        content = "\n#{content}" if File.size?(file)
-        File.write(file, content, mode: 'a')
+        bytes = write_content(content, file)
+        cached_logs.delete(type)
+        bytes
       end
 
       # @return [Hash]
@@ -41,6 +42,13 @@ module Selenium
       end
 
       private
+
+      def write_content(content, file)
+        return file.write(content) if file == $stdout
+
+        content = "\n#{content}" if File.size?(file)
+        File.write(file, content, mode: 'a')
+      end
 
       def log_path_for(type, base_path = default_file_path)
         return base_path if base_path == $stdout

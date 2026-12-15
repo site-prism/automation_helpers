@@ -11,6 +11,12 @@ describe Selenium::WebDriver::Logs do
     instance_double(Selenium::WebDriver::LogEntry, to_s: message)
   end
 
+  def attempt_write(type, path)
+    logs.write_log_to_file(type, path)
+  rescue SystemCallError
+    nil
+  end
+
   before do
     allow(bridge).to receive(:log).with(type).and_return([log_entry])
   end
@@ -68,6 +74,21 @@ describe Selenium::WebDriver::Logs do
         end
 
         expect(console_output).to eq(log_entry.to_s)
+      end
+
+      it 'returns the number of bytes written to $stdout' do
+        bytes = nil
+        capture_stdout { bytes = logs.write_log_to_file(type, $stdout) }
+
+        expect(bytes).to eq(log_entry.to_s.bytesize)
+      end
+
+      it 'retains the logs when writing fails, so they can be written later' do
+        allow(bridge).to receive(:log).with(type).and_return([log_entry], [])
+        attempt_write(type, '/nonexistent_dir/log.txt')
+        logs.write_log_to_file(type, file.path)
+
+        expect(file.read).to eq(log_entry.to_s)
       end
 
       it 'uses a filepath derived from chrome_log_path, including the log type' do
