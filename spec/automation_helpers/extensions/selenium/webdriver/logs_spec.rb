@@ -62,6 +62,22 @@ describe Selenium::WebDriver::Logs do
         expect(file.read).to eq("Existing line\n#{log_entry}")
       end
 
+      it 'does not add a blank line when appending to a file that ends in a newline' do
+        File.write(file.path, "Existing line\n")
+
+        logs.write_log_to_file(type, file.path)
+
+        expect(file.read).to eq("Existing line\n#{log_entry}")
+      end
+
+      it 'writes the log messages to any IO target' do
+        io = StringIO.new
+
+        logs.write_log_to_file(type, io)
+
+        expect(io.string).to eq(log_entry.to_s)
+      end
+
       it 'writes every accumulated log message to a filepath, one per line' do
         logs.get(type)
         logs.write_log_to_file(type, file.path)
@@ -182,8 +198,9 @@ describe Selenium::WebDriver::Logs do
   context 'when logs are captured across multiple fetches' do
     let(:type) { :browser }
 
+    # Plain values (Rather than a memoized let), as only their string form matters when writing
     def batches
-      @batches ||= [[stub_entry('First')], [stub_entry('Second')]]
+      [%w[First], %w[Second]]
     end
 
     after { file.close! }
@@ -220,6 +237,21 @@ describe Selenium::WebDriver::Logs do
       expect(File.read(file.path)).to eq('First')
     end
 
+    it 'discards the logs of the given type with #clear_logs' do
+      logs.get(type)
+      logs.clear_logs(type)
+
+      expect(logs.write_log_to_file(type, file.path)).to eq(0)
+    end
+
+    it 'discards the logs of every type with #clear_logs' do
+      allow(bridge).to receive(:log).with(:driver).and_return([log_entry])
+      %i[browser driver].each { |t| logs.get(t) }
+      logs.clear_logs
+
+      expect(logs.send(:cached_logs)).to be_empty
+    end
+
     it 'does not fetch outstanding logs' do
       expect(bridge).not_to receive(:log)
 
@@ -242,7 +274,11 @@ describe Selenium::WebDriver::Logs do
       allow(bridge).to receive(:log).with(:driver).and_return([stub_entry('Driver message')])
     end
 
-    after { AutomationHelpers.chrome_log_path = nil }
+    after do
+      AutomationHelpers.chrome_log_path = nil
+      FileUtils.rm_f(["#{file.path}_browser", "#{file.path}_driver"])
+      file.close!
+    end
 
     it 'writes the browser and driver logs to separate files' do
       Dir.mktmpdir do |dir|
@@ -274,7 +310,13 @@ describe Selenium::WebDriver::Logs do
     it 'writes the logs to $stdout' do
       console_output = capture_stdout { logs.write_all_logs_to_file($stdout) }
 
-      expect(console_output).to eq('Browser messageDriver message')
+      expect(console_output).to eq("[browser]\nBrowser message\n[driver]\nDriver message\n")
+    end
+
+    it 'accepts a file object as the base path' do
+      logs.write_all_logs_to_file(file)
+
+      expect(File.read("#{file.path}_browser")).to eq('Browser message')
     end
 
     it 'uses the configured filepath from chrome_log_path' do
