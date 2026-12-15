@@ -70,10 +70,14 @@ describe Selenium::WebDriver::Logs do
         expect(console_output).to eq(log_entry.to_s)
       end
 
-      it 'uses the configured filepath from chrome_log_path' do
-        AutomationHelpers.chrome_log_path = file.path
+      it 'uses a filepath derived from chrome_log_path, including the log type' do
+        Dir.mktmpdir do |dir|
+          AutomationHelpers.chrome_log_path = File.join(dir, 'chrome.log')
 
-        expect { logs.write_log_to_file(type) }.not_to raise_error
+          logs.write_log_to_file(type)
+
+          expect(File.read(File.join(dir, "chrome_#{type}.log"))).to eq(log_entry.to_s)
+        end
       end
 
       it 'raises an error when there is no configured filepath' do
@@ -137,10 +141,14 @@ describe Selenium::WebDriver::Logs do
         expect(console_output).to eq(log_entry.to_s)
       end
 
-      it 'uses the configured filepath from chrome_log_path' do
-        AutomationHelpers.chrome_log_path = file.path
+      it 'uses a filepath derived from chrome_log_path, including the log type' do
+        Dir.mktmpdir do |dir|
+          AutomationHelpers.chrome_log_path = File.join(dir, 'chrome.log')
 
-        expect { logs.write_log_to_file(type) }.not_to raise_error
+          logs.write_log_to_file(type)
+
+          expect(File.read(File.join(dir, "chrome_#{type}.log"))).to eq(log_entry.to_s)
+        end
       end
 
       it 'raises an error when there is no configured filepath' do
@@ -198,43 +206,49 @@ describe Selenium::WebDriver::Logs do
       allow(bridge).to receive(:log).with(:driver).and_return([stub_entry('Driver message')])
     end
 
-    after do
-      AutomationHelpers.chrome_log_path = nil
-      file.close!
+    after { AutomationHelpers.chrome_log_path = nil }
+
+    it 'writes the browser and driver logs to separate files' do
+      Dir.mktmpdir do |dir|
+        logs.write_all_logs_to_file(File.join(dir, 'chrome.log'))
+
+        contents = %w[browser driver].to_h { |type| [type, File.read(File.join(dir, "chrome_#{type}.log"))] }
+        expect(contents).to eq('browser' => 'Browser message', 'driver' => 'Driver message')
+      end
     end
 
-    it 'writes the browser and driver logs to a single file' do
-      logs.write_all_logs_to_file(file.path)
+    it 'appends to files that already have content' do
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, 'chrome_browser.log'), 'Existing line')
 
-      expect(File.read(file.path)).to eq("Browser message\nDriver message")
-    end
+        logs.write_all_logs_to_file(File.join(dir, 'chrome.log'))
 
-    it 'appends to a file that already has content' do
-      File.write(file.path, 'Existing line')
-
-      logs.write_all_logs_to_file(file.path)
-
-      expect(File.read(file.path)).to eq("Existing line\nBrowser message\nDriver message")
+        expect(File.read(File.join(dir, 'chrome_browser.log'))).to eq("Existing line\nBrowser message")
+      end
     end
 
     it 'only writes the requested types' do
-      logs.write_all_logs_to_file(file.path, types: [:driver])
+      Dir.mktmpdir do |dir|
+        logs.write_all_logs_to_file(File.join(dir, 'chrome.log'), types: [:driver])
 
-      expect(File.read(file.path)).to eq('Driver message')
+        expect(Dir.children(dir)).to eq(['chrome_driver.log'])
+      end
     end
 
     it 'writes the logs to $stdout' do
       console_output = capture_stdout { logs.write_all_logs_to_file($stdout) }
 
-      expect(console_output).to eq("Browser message\nDriver message")
+      expect(console_output).to eq('Browser messageDriver message')
     end
 
     it 'uses the configured filepath from chrome_log_path' do
-      AutomationHelpers.chrome_log_path = file.path
+      Dir.mktmpdir do |dir|
+        AutomationHelpers.chrome_log_path = File.join(dir, 'chrome.log')
 
-      logs.write_all_logs_to_file
+        logs.write_all_logs_to_file
 
-      expect(File.read(file.path)).to eq("Browser message\nDriver message")
+        expect(Dir.children(dir)).to contain_exactly('chrome_browser.log', 'chrome_driver.log')
+      end
     end
 
     it 'raises an error when there is no configured filepath' do

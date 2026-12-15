@@ -16,19 +16,14 @@ module Selenium
 
       # @return [Integer]
       #
-      # Write the logs for this type (See #write_all_logs_to_file)
-      def write_log_to_file(type, file = default_file_path)
-        write_all_logs_to_file(file, types: [type])
-      end
-
-      # @return [Integer]
-      #
-      # Fetch any outstanding logs, then write everything accumulated for each type (Browser and Driver by default)
-      # to a filepath (If provided), or default file path (Configured). If the file already has content, the logs
+      # Fetch any outstanding logs, then write everything accumulated for this type to a filepath (If provided),
+      # or the default file path (Derived from the configured AutomationHelpers.chrome_log_path, with the type
+      # added to the filename e.g. chrome.log -> chrome_browser.log). If the file already has content, the logs
       # are appended on a new line rather than overwriting it. Written logs are cleared, so are never written twice.
       # Returns the number of bytes written as per the regular Ruby Filesystem method
-      def write_all_logs_to_file(file = default_file_path, types: %i[browser driver])
-        content = types.flat_map { |type| get(type) && cached_logs.delete(type) }.join("\n")
+      def write_log_to_file(type, file = log_path_for(type))
+        get(type)
+        content = cached_logs.delete(type).join("\n")
         return 0 if content.empty?
         return file << content if file == $stdout
 
@@ -36,7 +31,23 @@ module Selenium
         File.write(file, content, mode: 'a')
       end
 
+      # @return [Hash]
+      #
+      # Writes the logs for each type (Browser and Driver by default) to its own file, derived from the base path
+      # (Defaults to AutomationHelpers.chrome_log_path) so that types are never mixed in a file. Returns the result
+      # of #write_log_to_file for each type
+      def write_all_logs_to_file(base_path = default_file_path, types: %i[browser driver])
+        types.to_h { |type| [type, write_log_to_file(type, log_path_for(type, base_path))] }
+      end
+
       private
+
+      def log_path_for(type, base_path = default_file_path)
+        return base_path if base_path == $stdout
+
+        extension = File.extname(base_path)
+        "#{base_path.to_s.delete_suffix(extension)}_#{type}#{extension}"
+      end
 
       def default_file_path
         AutomationHelpers.chrome_log_path || raise(missing_file_path_error)
