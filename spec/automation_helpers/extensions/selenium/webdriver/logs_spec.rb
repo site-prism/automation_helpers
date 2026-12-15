@@ -25,6 +25,12 @@ describe Selenium::WebDriver::Logs do
     nil
   end
 
+  def attempt_invalid_write
+    logs.write_all_logs_to_file(path, types: %i[browser performance])
+  rescue ArgumentError
+    nil
+  end
+
   # Opens files as normal, but every write puts a few bytes in the file and then fails (e.g. a disk filling up)
   def fail_after_partial_write
     allow(File).to receive(:open).and_wrap_original do |original, *args, &block|
@@ -189,6 +195,16 @@ describe Selenium::WebDriver::Logs do
         logs.write_all_logs_to_file
 
         expect(Dir.children(dir)).to contain_exactly('browser_chrome.log', 'driver_chrome.log')
+      end
+
+      it 'raises an ArgumentError for a type that is not browser or driver' do
+        expect { logs.write_all_logs_to_file(path, types: %i[browser performance]) }.to raise_error(ArgumentError, /performance/)
+      end
+
+      it 'does not fetch anything when a type is invalid' do
+        expect(bridge).not_to receive(:log)
+
+        attempt_invalid_write
       end
 
       it 'raises an error when there is no configured filepath' do

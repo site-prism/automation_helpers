@@ -8,7 +8,7 @@
 * `Selenium::WebDriver::Logs#write_log_to_file` (See Breaking Changes)
 
 **New**
-* Added `Selenium::WebDriver::Logs#write_all_logs_to_file` to write the Browser and Driver logs (Or the `types:` requested) in a single call. Fetches every type first, then writes each to its own file, derived from the filename given (Or `AutomationHelpers.chrome_log_path`). Returns the number of bytes written for each type. Everything accumulated is written then cleared, so logs are never written twice, and they are retained if writing fails (Any partial write to a path is removed, so a retry never duplicates it)
+* Added `Selenium::WebDriver::Logs#write_all_logs_to_file` to write the Browser and Driver logs (Or the `types:` requested) in a single call. Fetches every type first, then writes each to its own file, derived from the filename given (Or `AutomationHelpers.chrome_log_path`). Returns the number of bytes written for each type. Raises an `ArgumentError` if `types:` contains anything other than `:browser` or `:driver`. Everything accumulated is written then cleared, so logs are never written twice, and they are retained if writing fails (Any partial write to a path is removed, so a retry never duplicates it)
 * Any IO-like target (e.g. `$stdout`, `StringIO`) can be written to. Each type is preceded by a `[type]` header line, and every write ends in a newline so repeated writes are on separate lines
 
 **Changes**
