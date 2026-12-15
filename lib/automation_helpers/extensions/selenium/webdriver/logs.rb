@@ -6,9 +6,6 @@ module Selenium
     # Additional useful methods to extend the Selenium::WebDriver::Logs class with
     #
     class Logs
-      LOG_TYPES = %i[browser driver].freeze
-      private_constant :LOG_TYPES
-
       # @return [Array]
       #
       # Identical to the regular log fetch from Selenium (Only the entries since the previous fetch), but also caches
@@ -28,9 +25,9 @@ module Selenium
       # any existing content. Any IO (e.g. $stdout) can be given instead, with each type preceded by a [type] header.
       # If a write fails the logs stay cached for the next call, and any partial write to a file is removed.
       # Returns the number of bytes written for each type. Raises an ArgumentError for any other type
-      def write_all_logs_to_file(filename = default_file_path, types: LOG_TYPES)
-        invalid_types = types - LOG_TYPES
-        raise ArgumentError, "Invalid log types #{invalid_types}, must be any of #{LOG_TYPES}" unless invalid_types.empty?
+      def write_all_logs_to_file(filename = default_file_path, types: log_types)
+        invalid_types = types - log_types
+        raise ArgumentError, "Invalid log types #{invalid_types}, must be any of #{log_types}" unless invalid_types.empty?
 
         types.each { |type| get(type) }
         types.to_h { |type| [type, write_type(type, filename)] }
@@ -68,6 +65,8 @@ module Selenium
         path = filename.respond_to?(:to_path) ? filename.to_path : filename.to_s
         path.sub(%r{[^/]*\z}) { |name| "#{type}_#{name}" }
       end
+
+      def log_types = %i[browser driver]
 
       def needs_newline?(handle, size)
         return false if size.zero?
