@@ -12,10 +12,10 @@ module Selenium
       # but also accumulates them per type (Stored in a Hash) to be writable later. Each call adds to what is already
       # stored, so earlier fetches are never lost and entries are never duplicated. Entries are only released from the
       # cache once written (See #write_log_to_file) or discarded (See #clear_logs), so if you only ever fetch logs and
-      # never write them, they will keep accumulating in memory
+      # never write them, they will keep accumulating in memory. The type can be given as a String or Symbol
       def get(type)
         new_logs = @bridge.log(type)
-        (cached_logs[type] ||= []).concat(new_logs)
+        (cached_logs[type.to_sym] ||= []).concat(new_logs)
         new_logs
       end
 
@@ -31,12 +31,7 @@ module Selenium
       # can be a filepath or any IO (e.g. $stdout). Returns the number of bytes written as per the regular Ruby
       # Filesystem method (0 if there is nothing to write)
       def write_log_to_file(type, file = log_path_for(type))
-        content = cached_logs.fetch(type, []).join("\n")
-        return 0 if content.empty?
-
-        bytes = write_content(content, file)
-        cached_logs.delete(type)
-        bytes
+        write_cached_logs(type, file)
       end
 
       # @return [Hash]
@@ -44,20 +39,21 @@ module Selenium
       # Fetches then writes the logs for each type (Browser and Driver by default) to its own file, derived from the base
       # path (Defaults to AutomationHelpers.chrome_log_path) so that types are never mixed in a file. When the base path
       # is an IO (e.g. $stdout), each type is preceded by a [type] header line instead. Returns the result of
-      # #write_log_to_file for each type. Types are written one after another, so if one fails the earlier types will
-      # already have been written (And cleared), but the failed type (And any after it) are retained to be retried
+      # #write_log_to_file for each type. A File or Tempfile object is treated as a path (Not written to through its
+      # handle), so the type is added to its filename like any other path. Every type is fetched before any are written,
+      # so a failed write never leaves logs unfetched. Types are then written one after another, so if one fails the
+      # earlier types will already have been written (And cleared), whilst the failed type and any after it are retained
+      # (Cached) to be retried with #write_log_to_file
       def write_all_logs_to_file(base_path = default_file_path, types: %i[browser driver])
-        types.to_h do |type|
-          get(type)
-          [type, write_type(type, base_path)]
-        end
+        types.each { |type| get(type) }
+        types.to_h { |type| [type, write_type(type, base_path)] }
       end
 
       # @return [nil]
       #
       # Discard the accumulated logs without writing them, for the type given (Or for every type if none is given)
       def clear_logs(type = nil)
-        type.nil? ? cached_logs.clear : cached_logs.delete(type)
+        type.nil? ? cached_logs.clear : cached_logs.delete(type.to_sym)
         nil
       end
 
@@ -65,10 +61,18 @@ module Selenium
 
       def write_type(type, base_path)
         target = log_path_for(type, base_path)
-        return write_log_to_file(type, target) unless io?(target) && cached_logs.fetch(type, []).any?
+        write_cached_logs(type, target, labelled: io?(target))
+      end
 
-        target.write("[#{type}]\n")
-        write_log_to_file(type, target).tap { target.write("\n") }
+      # Writes (then clears) the cached logs for the type. When labelled, the header, logs and a trailing newline are
+      # written in one go, so a failure can never leave a header behind without its logs
+      def write_cached_logs(type, file, labelled: false)
+        content = cached_logs.fetch(type.to_sym, []).join("\n")
+        return 0 if content.empty?
+
+        bytes = write_content(labelled ? "[#{type}]\n#{content}\n" : content, file)
+        cached_logs.delete(type.to_sym)
+        bytes
       end
 
       def write_content(content, file)

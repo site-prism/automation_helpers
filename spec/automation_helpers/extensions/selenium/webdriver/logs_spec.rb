@@ -237,6 +237,13 @@ describe Selenium::WebDriver::Logs do
       expect(File.read(file.path)).to eq('First')
     end
 
+    it 'treats String and Symbol types as the same' do
+      allow(bridge).to receive(:log).with('browser').and_return([log_entry])
+      logs.get('browser')
+
+      expect(logs.write_log_to_file(:browser, file.path)).to eq(log_entry.to_s.bytesize)
+    end
+
     it 'discards the logs of the given type with #clear_logs' do
       logs.get(type)
       logs.clear_logs(type)
@@ -311,6 +318,20 @@ describe Selenium::WebDriver::Logs do
       console_output = capture_stdout { logs.write_all_logs_to_file($stdout) }
 
       expect(console_output).to eq("[browser]\nBrowser message\n[driver]\nDriver message\n")
+    end
+
+    it 'writes the header and logs to an IO in a single write' do
+      io = StringIO.new
+      expect(io).to receive(:write).once.and_call_original
+
+      logs.write_all_logs_to_file(io, types: [:browser])
+    end
+
+    it 'fetches and retains the logs of every type after a failed write so they can be retried', :aggregate_failures do
+      io = StringIO.new.tap { |stub| allow(stub).to receive(:write).and_raise(IOError) }
+
+      expect { logs.write_all_logs_to_file(io) }.to raise_error(IOError)
+      expect(logs.write_log_to_file(:driver, file.path)).to eq('Driver message'.bytesize)
     end
 
     it 'accepts a file object as the base path' do
