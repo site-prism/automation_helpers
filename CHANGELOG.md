@@ -2,12 +2,18 @@
 #### _Unreleased_
 
 **Breaking Changes**
+* Removed `Selenium::WebDriver::Logs#write_log_to_file`. Use `Selenium::WebDriver::Logs#write_all_logs_to_file` instead, which fetches then writes the logs, so there is no longer a need to call `#get` first. The filename given is now used as a suffix, with the log type added as a prefix to the file name (e.g. `chrome.log` -> `browser_chrome.log` and `driver_chrome.log`), so that different log types are never mixed in one file
 
 **Removals**
+* `Selenium::WebDriver::Logs#write_log_to_file` (See Breaking Changes)
 
 **New**
+* Added `Selenium::WebDriver::Logs#write_all_logs_to_file` to write the Browser and Driver logs (Or the `types:` requested) in a single call. Fetches every type first, then writes each to its own file, derived from the filename given (Or `AutomationHelpers.chrome_log_path`). Returns the number of bytes written for each type. Raises an `ArgumentError` if `types:` contains anything other than `:browser` or `:driver`. Everything accumulated is written then cleared, so logs are never written twice, and they are retained if writing fails (Any partial write to a path is removed, so a retry never duplicates it)
+* Any IO-like target (e.g. `$stdout`, `StringIO`) can be written to. Each type is preceded by a `[type]` header line, and every write ends in a newline so repeated writes are on separate lines
 
 **Changes**
+* `Selenium::WebDriver::Logs#get` now accumulates logs across calls, rather than overwriting the previously stored logs. It still returns only the new entries from that fetch, so entries are never duplicated. The type can be given as a String or Symbol
+* Logs are now appended to a file that already has content (On a new line, unless it already ends in one), rather than overwriting it
 
 **Updates**
 
