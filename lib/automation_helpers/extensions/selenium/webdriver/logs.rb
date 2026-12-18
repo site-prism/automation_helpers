@@ -63,7 +63,8 @@ module Selenium
         return filename if io?(filename)
 
         path = filename.respond_to?(:to_path) ? filename.to_path : filename.to_s
-        path.sub(%r{[^/]*\z}) { |name| "#{type}_#{name}" }
+        directory, separator, name = path.rpartition('/')
+        "#{directory}#{separator}#{type}_#{name}"
       end
 
       def log_types = %i[browser driver]

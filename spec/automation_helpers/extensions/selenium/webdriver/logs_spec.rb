@@ -83,6 +83,10 @@ describe Selenium::WebDriver::Logs do
 
   describe '#write_all_logs_to_file' do
     context 'when writing to a filepath' do
+      it 'prefixes filenames that do not have a directory' do
+        expect(logs.send(:log_path_for, :browser, 'chrome.log')).to eq('browser_chrome.log')
+      end
+
       it 'writes the browser and driver logs to separate files, with the type as a prefix' do
         logs.write_all_logs_to_file(path)
 
